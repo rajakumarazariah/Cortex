@@ -234,9 +234,15 @@ def _is_rate_limit_error(exc: BaseException) -> bool:
     )
 
 
+def _is_tool_use_failed(exc: BaseException) -> bool:
+    return _extract_status_code(exc) == 400 and any(
+        "tool_use_failed" in str(err) for err in _iter_error_chain(exc)
+    )
+
+
 def _is_retryable_error(exc: BaseException) -> bool:
-    """Retry only transient 429, 5xx, and timeout/connection failures."""
-    if _is_rate_limit_error(exc):
+    """Retry transient 429, 5xx, timeout/connection, and Groq tool_use_failed errors."""
+    if _is_rate_limit_error(exc) or _is_tool_use_failed(exc):
         return True
     status = _extract_status_code(exc)
     if status is not None and 500 <= status < 600:

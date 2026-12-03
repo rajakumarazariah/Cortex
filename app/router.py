@@ -24,9 +24,9 @@ _ROUTE_QUESTIONS: dict[str, dict[str, object]] = {
         "type": "choice",
         "instructions": "Which handling tier best fits this user message?",
         "criteria": {
-            "simple": "Casual chat or simple Q&A.",
-            "tools": "Needs running code, files, or calculation.",
-            "hard": "Multi-step reasoning or long analysis.",
+            "simple": "Casual chat or simple factual Q&A that needs no code execution or files.",
+            "tools": "Single-step calculation or running one short script with no multi-step file workflow.",
+            "hard": "Multi-step coding or file workflows (e.g. write then read/process in steps), complex reasoning, or long analysis.",
         },
     },
 }
