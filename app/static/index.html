@@ -1,0 +1,1673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>harness-chat</title>
+  <style>
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap");
+
+:root {
+  --bg: #faf9f5;
+  --surface: #f5f4ee;
+  --surface-alt: #ece9df;
+  --border: #e3dfd2;
+  --text: #141413;
+  --text-muted: #73726c;
+  --accent: #c96442;
+  --accent-hover: #b5563a;
+  --accent-soft: rgba(201, 100, 66, 0.1);
+  --user-bubble: #f0eee6;
+  --user-text: #141413;
+  --input-bg: #ffffff;
+  --warn-bg: #fdf3dc;
+  --warn-border: #e0b04a;
+  --warn-text: #7a5410;
+  --err-bg: #fbe9e5;
+  --err-border: #d9604a;
+  --err-text: #8f2a18;
+  --ok-bg: #e4efdb;
+  --ok-text: #3f6a24;
+  --code-bg: #f0eee6;
+  --shadow: 0 4px 24px rgba(20, 20, 19, 0.07);
+  --radius: 12px;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Source Serif 4", "Tiempos Text", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #262624;
+    --surface: #1f1e1d;
+    --surface-alt: #30302e;
+    --border: #3d3d3a;
+    --text: #faf9f5;
+    --text-muted: #a3a199;
+    --accent: #d97757;
+    --accent-hover: #e58b6c;
+    --accent-soft: rgba(217, 119, 87, 0.16);
+    --user-bubble: #141413;
+    --user-text: #faf9f5;
+    --input-bg: #30302e;
+    --warn-bg: rgba(224, 176, 74, 0.14);
+    --warn-border: #b98a2e;
+    --warn-text: #f0cf85;
+    --err-bg: rgba(217, 96, 74, 0.16);
+    --err-border: #c4503b;
+    --err-text: #f2a799;
+    --ok-bg: rgba(120, 170, 90, 0.18);
+    --ok-text: #a8d48a;
+    --code-bg: #1a1918;
+    --shadow: 0 4px 28px rgba(0, 0, 0, 0.4);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #262624;
+  --surface: #1f1e1d;
+  --surface-alt: #30302e;
+  --border: #3d3d3a;
+  --text: #faf9f5;
+  --text-muted: #a3a199;
+  --accent: #d97757;
+  --accent-hover: #e58b6c;
+  --accent-soft: rgba(217, 119, 87, 0.16);
+  --user-bubble: #141413;
+  --user-text: #faf9f5;
+  --input-bg: #30302e;
+  --warn-bg: rgba(224, 176, 74, 0.14);
+  --warn-border: #b98a2e;
+  --warn-text: #f0cf85;
+  --err-bg: rgba(217, 96, 74, 0.16);
+  --err-border: #c4503b;
+  --err-text: #f2a799;
+  --ok-bg: rgba(120, 170, 90, 0.18);
+  --ok-text: #a8d48a;
+  --code-bg: #1a1918;
+  --shadow: 0 4px 28px rgba(0, 0, 0, 0.4);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.hidden { display: none !important; }
+
+/* --- Auth Screen --- */
+.auth-screen {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 32px 28px;
+  box-shadow: var(--shadow);
+}
+
+.auth-header { margin-bottom: 22px; }
+
+.auth-header h1 {
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.auth-header p { margin: 0; color: var(--text-muted); font-size: 13px; }
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--surface-alt);
+  padding: 3px;
+  border-radius: 10px;
+  margin-bottom: 18px;
+}
+
+.auth-tab {
+  border: none;
+  background: transparent;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.auth-tab.active {
+  background: var(--input-bg);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(20, 20, 19, 0.12);
+}
+
+.field { margin-bottom: 12px; }
+
+.field label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+}
+
+.field input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  outline: none;
+}
+
+.field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+.btn-primary {
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+  margin-top: 6px;
+}
+
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.auth-error {
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--err-bg);
+  border: 1px solid var(--err-border);
+  color: var(--err-text);
+  font-size: 13px;
+}
+
+/* --- App Layout --- */
+.app-shell { display: flex; height: 100vh; overflow: hidden; }
+
+.sidebar {
+  width: 300px;
+  min-width: 260px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-top {
+  padding: 16px 14px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  margin-right: auto;
+}
+
+.btn-new {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.btn-new:hover { border-color: var(--accent); color: var(--accent); }
+
+.conv-list { flex: 1; overflow-y: auto; padding: 4px 8px 8px; }
+
+.conv-empty {
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.conv-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin-bottom: 2px;
+  display: block;
+}
+
+.conv-item:hover { background: var(--surface-alt); }
+.conv-item.active { background: var(--surface-alt); border-color: var(--border); }
+
+.conv-title {
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+
+.conv-item.active .conv-title { font-weight: 500; }
+.conv-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+.sidebar-panels {
+  border-top: 1px solid var(--border);
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+details.panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 8px 10px;
+}
+
+details.panel summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.panel-body { margin-top: 9px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+
+.panel-body input {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.panel-actions { display: flex; gap: 6px; }
+
+.btn-sm {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.btn-sm:hover { border-color: var(--accent); color: var(--accent); }
+
+.pill {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 500;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+}
+
+.pill.ok { background: var(--ok-bg); color: var(--ok-text); }
+.pill.warn { background: var(--warn-bg); color: var(--warn-text); }
+
+/* Traces */
+.trace-list { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; }
+
+.trace-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+.trace-item summary { font-weight: 500; font-size: 11px; display: block; }
+.trace-row-top { display: flex; justify-content: space-between; gap: 4px; font-weight: 500; }
+.trace-row-sub { color: var(--text-muted); font-size: 10px; margin-top: 2px; }
+
+.trace-pre {
+  margin: 6px 0 0;
+  padding: 6px;
+  background: var(--code-bg);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+/* Usage & Account Footer */
+.usage-box {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.usage-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 500; }
+.usage-bar { height: 5px; border-radius: 999px; background: var(--surface-alt); overflow: hidden; }
+.usage-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.25s ease; }
+.usage-fill.high { background: #d4962a; }
+
+.account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding-top: 2px;
+}
+
+.account-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --- Main Chat Area --- */
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
+
+.topbar {
+  height: 52px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.topbar-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: auto;
+}
+
+.model-select-wrap { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+
+.model-select {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--text);
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.messages { flex: 1; overflow-y: auto; padding: 28px 18px 28px; display: flex; flex-direction: column; gap: 16px; }
+
+.messages-inner { width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+
+.empty-chat { margin: auto; text-align: center; max-width: 460px; padding: 56px 16px; color: var(--text-muted); }
+
+.empty-chat h2 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+.empty-chat p { font-size: 14px; line-height: 1.6; }
+
+.msg-row { display: flex; flex-direction: column; gap: 6px; }
+.msg-row.user { align-items: flex-end; }
+.msg-row.assistant { align-items: flex-start; }
+
+.bubble-user {
+  max-width: 78%;
+  background: var(--user-bubble);
+  color: var(--user-text);
+  padding: 10px 16px;
+  border-radius: 16px;
+  font-size: 15px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.assistant-card {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.route-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 500;
+  font-family: var(--font-mono);
+}
+
+/* Tool collapsible blocks */
+details.tool-block {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 7px 11px;
+  font-size: 12px;
+}
+
+details.tool-block summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+
+.tool-section-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin: 8px 0 3px;
+}
+
+.tool-pre {
+  margin: 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+/* Assistant markdown text */
+.assistant-text {
+  word-break: break-word;
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  line-height: 1.7;
+}
+
+.assistant-text p { margin: 0 0 12px; }
+.assistant-text p:last-child { margin-bottom: 0; }
+
+.assistant-text pre {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.assistant-text code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--code-bg);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.assistant-text pre code { background: transparent; padding: 0; font-size: inherit; }
+.assistant-text ul, .assistant-text ol { margin: 6px 0 12px 22px; padding: 0; }
+.assistant-text li { margin-bottom: 4px; }
+
+/* Turn footer */
+.turn-footer {
+  padding-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.turn-footer span strong { color: var(--text); font-weight: 500; }
+
+/* Banners (busy, quota, error) */
+.banner {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.banner.warn { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); }
+.banner.err { background: var(--err-bg); border: 1px solid var(--err-border); color: var(--err-text); }
+
+.banner-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.streaming-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1s infinite ease-in-out;
+}
+
+@keyframes pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .streaming-dot { animation: none; }
+  .usage-fill, .sidebar { transition: none; }
+}
+
+/* Composer */
+.composer-wrap { background: var(--bg); padding: 8px 18px 20px; }
+
+.composer {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 8px 8px 8px 16px;
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s ease;
+}
+
+.composer:focus-within { border-color: var(--accent); }
+
+.composer textarea {
+  flex: 1;
+  resize: none;
+  min-height: 38px;
+  max-height: 180px;
+  padding: 8px 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.btn-send {
+  padding: 0 16px;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+  height: 36px;
+}
+
+.btn-send:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-send:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-stop {
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  font-weight: 500;
+  height: 36px;
+}
+
+.mobile-menu-btn {
+  display: none;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-weight: 500;
+}
+
+@media (max-width: 780px) {
+  .mobile-menu-btn { display: inline-block; }
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: var(--shadow);
+  }
+  .sidebar.open { transform: translateX(0); }
+}
+</style>
+</head>
+<body>
+  <!-- Auth Screen -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-header">
+        <h1>harness-chat</h1>
+        <p>LangGraph agent harness with routing, tools &amp; sandbox</p>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" id="tab-login" class="auth-tab active">Log in</button>
+        <button type="button" id="tab-signup" class="auth-tab">Sign up</button>
+      </div>
+
+      <form id="auth-form">
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input id="auth-email" type="email" required autocomplete="email" placeholder="you@example.com" />
+        </div>
+        <div class="field">
+          <label for="auth-password">Password</label>
+          <input id="auth-password" type="password" required minlength="8" autocomplete="current-password" placeholder="At least 8 characters" />
+        </div>
+        <div id="signup-code-field" class="field hidden">
+          <label for="auth-signup-code">Invite code (optional)</label>
+          <input id="auth-signup-code" type="text" autocomplete="off" placeholder="Leave blank if open signup" />
+        </div>
+        <button type="submit" id="auth-submit" class="btn-primary">Log in</button>
+      </form>
+
+      <div id="auth-error" class="auth-error hidden"></div>
+    </div>
+  </div>
+
+  <!-- Main Chat App -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <span class="brand">harness-chat</span>
+        <button type="button" id="new-chat-btn" class="btn-new">+ New chat</button>
+      </div>
+
+      <div id="conv-list" class="conv-list"></div>
+
+      <div class="sidebar-panels">
+        <!-- Collapsible BYO API Keys -->
+        <details id="byo-panel" class="panel">
+          <summary>
+            <span>Use my own API keys</span>
+            <span id="byo-status-pill" class="pill hidden">Active</span>
+          </summary>
+          <div class="panel-body">
+            <div>
+              <label for="byo-groq">Groq API Key (<code>X-Groq-Key</code>)</label>
+              <input id="byo-groq" type="password" placeholder="gsk_..." autocomplete="off" />
+            </div>
+            <div>
+              <label for="byo-gemini">Gemini API Key (<code>X-Gemini-Key</code>)</label>
+              <input id="byo-gemini" type="password" placeholder="AIza..." autocomplete="off" />
+            </div>
+            <div class="panel-actions">
+              <button type="button" id="save-keys-btn" class="btn-sm">Save keys</button>
+              <button type="button" id="clear-keys-btn" class="btn-sm">Clear</button>
+            </div>
+            <div style="color: var(--text-muted); font-size: 11px;">
+              Stored only in browser <code>localStorage</code> and sent per request via headers.
+            </div>
+          </div>
+        </details>
+
+        <!-- Collapsible Recent Traces -->
+        <details id="traces-panel" class="panel">
+          <summary>
+            <span>Recent traces</span>
+            <button type="button" id="refresh-traces-btn" class="btn-sm" style="padding: 1px 6px;">Refresh</button>
+          </summary>
+          <div class="panel-body">
+            <div id="trace-list" class="trace-list">
+              <div style="color: var(--text-muted);">Open to load recent runs...</div>
+            </div>
+          </div>
+        </details>
+
+        <!-- Usage Meter -->
+        <div class="usage-box">
+          <div class="usage-top">
+            <span id="usage-text">0 / 40 calls today</span>
+            <span id="usage-rpm" class="pill">2/min</span>
+          </div>
+          <div class="usage-bar">
+            <div id="usage-fill" class="usage-fill"></div>
+          </div>
+        </div>
+
+        <!-- Account Row -->
+        <div class="account-row">
+          <span id="user-email" class="account-email"></span>
+          <button type="button" id="logout-btn" class="btn-sm">Log out</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button type="button" id="mobile-menu-btn" class="mobile-menu-btn">Chats</button>
+        <div id="topbar-title" class="topbar-title">New chat</div>
+
+        <div class="model-select-wrap">
+          <label for="model-select">Model</label>
+          <select id="model-select" class="model-select">
+            <option value="auto">Auto</option>
+            <option value="groq">Groq</option>
+            <option value="gemini">Gemini</option>
+          </select>
+        </div>
+
+        <button type="button" id="theme-btn" class="btn-sm" title="Toggle theme">Theme</button>
+      </header>
+
+      <div id="messages" class="messages">
+        <div id="messages-inner" class="messages-inner">
+          <div id="empty-chat" class="empty-chat">
+            <h2>Start a conversation</h2>
+            <p>Choose Auto, Groq, or Gemini, run Python/shell tools in the sandbox, and inspect routing &amp; run traces.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <form id="composer" class="composer">
+          <textarea
+            id="prompt-input"
+            rows="1"
+            placeholder="Send a message... (Enter to send, Shift+Enter for newline)"
+          ></textarea>
+          <button type="button" id="stop-btn" class="btn-stop hidden">Stop</button>
+          <button type="submit" id="send-btn" class="btn-send">Send</button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const STORAGE = {
+        token: "hc_token",
+        groqKey: "hc_groq_key",
+        geminiKey: "hc_gemini_key",
+        theme: "hc_theme",
+      };
+
+      const state = {
+        authMode: "login",
+        token: localStorage.getItem(STORAGE.token) || "",
+        user: null,
+        conversations: [],
+        activeConvId: null,
+        streaming: false,
+        abortController: null,
+      };
+
+      // --- DOM helpers ---
+      const $ = (id) => document.getElementById(id);
+
+      const els = {
+        authScreen: $("auth-screen"),
+        appShell: $("app-shell"),
+        tabLogin: $("tab-login"),
+        tabSignup: $("tab-signup"),
+        authForm: $("auth-form"),
+        authEmail: $("auth-email"),
+        authPassword: $("auth-password"),
+        signupCodeField: $("signup-code-field"),
+        authSignupCode: $("auth-signup-code"),
+        authSubmit: $("auth-submit"),
+        authError: $("auth-error"),
+        sidebar: $("sidebar"),
+        mobileMenuBtn: $("mobile-menu-btn"),
+        newChatBtn: $("new-chat-btn"),
+        convList: $("conv-list"),
+        byoPanel: $("byo-panel"),
+        byoStatusPill: $("byo-status-pill"),
+        byoGroq: $("byo-groq"),
+        byoGemini: $("byo-gemini"),
+        saveKeysBtn: $("save-keys-btn"),
+        clearKeysBtn: $("clear-keys-btn"),
+        tracesPanel: $("traces-panel"),
+        refreshTracesBtn: $("refresh-traces-btn"),
+        traceList: $("trace-list"),
+        usageText: $("usage-text"),
+        usageRpm: $("usage-rpm"),
+        usageFill: $("usage-fill"),
+        userEmail: $("user-email"),
+        logoutBtn: $("logout-btn"),
+        topbarTitle: $("topbar-title"),
+        modelSelect: $("model-select"),
+        themeBtn: $("theme-btn"),
+        messages: $("messages"),
+        messagesInner: $("messages-inner"),
+        emptyChat: $("empty-chat"),
+        composer: $("composer"),
+        promptInput: $("prompt-input"),
+        sendBtn: $("send-btn"),
+        stopBtn: $("stop-btn"),
+      };
+
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      // Safe lightweight Markdown renderer (escapes HTML first)
+      function renderMarkdown(raw) {
+        const text = String(raw ?? "");
+        const codeBlocks = [];
+        const withPlaceholders = text.replace(/```([\w-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+          const idx = codeBlocks.length;
+          codeBlocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ""))}</code></pre>`);
+          return `\u0000CODEBLOCK_${idx}\u0000`;
+        });
+
+        let escaped = escapeHtml(withPlaceholders);
+        escaped = escaped.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+        escaped = escaped.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+        escaped = escaped.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+
+        const blocks = escaped.split(/\n{2,}/).map((block) => {
+          const trimmed = block.trim();
+          if (!trimmed) return "";
+          if (/^\u0000CODEBLOCK_\d+\u0000$/.test(trimmed)) return trimmed;
+
+          const lines = trimmed.split("\n");
+          if (lines.every((l) => /^[-*]\s+/.test(l))) {
+            const items = lines.map((l) => `<li>${l.replace(/^[-*]\s+/, "")}</li>`).join("");
+            return `<ul>${items}</ul>`;
+          }
+          if (lines.every((l) => /^\d+\.\s+/.test(l))) {
+            const items = lines.map((l) => `<li>${l.replace(/^\d+\.\s+/, "")}</li>`).join("");
+            return `<ol>${items}</ol>`;
+          }
+          return `<p>${lines.join("<br>")}</p>`;
+        });
+
+        let html = blocks.join("");
+        html = html.replace(/\u0000CODEBLOCK_(\d+)\u0000/g, (_, idx) => codeBlocks[Number(idx)] || "");
+        return html;
+      }
+
+      function formatLatency(ms) {
+        const num = Number(ms) || 0;
+        return num >= 1000 ? `${(num / 1000).toFixed(2)}s` : `${num}ms`;
+      }
+
+      function formatRelativeTime(iso) {
+        if (!iso) return "";
+        const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+        if (diffSec < 60) return "just now";
+        if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+        if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+        return new Date(iso).toLocaleDateString();
+      }
+
+      function scrollToBottom() {
+        els.messages.scrollTop = els.messages.scrollHeight;
+      }
+
+      // --- Theme ---
+      function applyTheme(theme) {
+        if (theme === "light" || theme === "dark") {
+          document.documentElement.setAttribute("data-theme", theme);
+          els.themeBtn.textContent = theme === "dark" ? "Dark" : "Light";
+        } else {
+          document.documentElement.removeAttribute("data-theme");
+          els.themeBtn.textContent = "Auto";
+        }
+      }
+
+      applyTheme(localStorage.getItem(STORAGE.theme) || "auto");
+
+      els.themeBtn.addEventListener("click", () => {
+        const cur = localStorage.getItem(STORAGE.theme) || "auto";
+        const next = cur === "auto" ? "dark" : cur === "dark" ? "light" : "auto";
+        localStorage.setItem(STORAGE.theme, next);
+        applyTheme(next);
+      });
+
+      // --- BYO API Keys ---
+      function loadStoredKeys() {
+        const groq = localStorage.getItem(STORAGE.groqKey) || "";
+        const gemini = localStorage.getItem(STORAGE.geminiKey) || "";
+        els.byoGroq.value = groq;
+        els.byoGemini.value = gemini;
+        updateByoPill();
+      }
+
+      function updateByoPill() {
+        const hasAny = Boolean(els.byoGroq.value.trim() || els.byoGemini.value.trim());
+        els.byoStatusPill.classList.toggle("hidden", !hasAny);
+      }
+
+      function getByoHeaders() {
+        const headers = {};
+        const groq = (localStorage.getItem(STORAGE.groqKey) || "").trim();
+        const gemini = (localStorage.getItem(STORAGE.geminiKey) || "").trim();
+        if (groq) headers["X-Groq-Key"] = groq;
+        if (gemini) headers["X-Gemini-Key"] = gemini;
+        return headers;
+      }
+
+      function openByoPanel() {
+        els.sidebar.classList.add("open");
+        els.byoPanel.open = true;
+        els.byoGroq.focus();
+      }
+
+      els.saveKeysBtn.addEventListener("click", () => {
+        const groq = els.byoGroq.value.trim();
+        const gemini = els.byoGemini.value.trim();
+        if (groq) localStorage.setItem(STORAGE.groqKey, groq);
+        else localStorage.removeItem(STORAGE.groqKey);
+        if (gemini) localStorage.setItem(STORAGE.geminiKey, gemini);
+        else localStorage.removeItem(STORAGE.geminiKey);
+        updateByoPill();
+      });
+
+      els.clearKeysBtn.addEventListener("click", () => {
+        localStorage.removeItem(STORAGE.groqKey);
+        localStorage.removeItem(STORAGE.geminiKey);
+        els.byoGroq.value = "";
+        els.byoGemini.value = "";
+        updateByoPill();
+      });
+
+      // --- API Fetch Wrapper ---
+      async function apiFetch(path, options = {}) {
+        const headers = new Headers(options.headers || {});
+        if (state.token) {
+          headers.set("Authorization", `Bearer ${state.token}`);
+        }
+        if (options.body && !headers.has("Content-Type")) {
+          headers.set("Content-Type", "application/json");
+        }
+        const res = await fetch(path, { ...options, headers });
+        if (res.status === 401 && path !== "/auth/login" && path !== "/auth/signup") {
+          logout();
+          throw new Error("Session expired. Please log in again.");
+        }
+        return res;
+      }
+
+      // --- Auth Flow ---
+      function setAuthMode(mode) {
+        state.authMode = mode;
+        const isSignup = mode === "signup";
+        els.tabLogin.classList.toggle("active", !isSignup);
+        els.tabSignup.classList.toggle("active", isSignup);
+        els.signupCodeField.classList.toggle("hidden", !isSignup);
+        els.authPassword.autocomplete = isSignup ? "new-password" : "current-password";
+        els.authSubmit.textContent = isSignup ? "Create account" : "Log in";
+        els.authError.classList.add("hidden");
+      }
+
+      els.tabLogin.addEventListener("click", () => setAuthMode("login"));
+      els.tabSignup.addEventListener("click", () => setAuthMode("signup"));
+
+      els.authForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        els.authError.classList.add("hidden");
+        els.authSubmit.disabled = true;
+
+        const email = els.authEmail.value.trim();
+        const password = els.authPassword.value;
+        const isSignup = state.authMode === "signup";
+        const endpoint = isSignup ? "/auth/signup" : "/auth/login";
+        const payload = isSignup
+          ? {
+              email,
+              password,
+              signup_code: els.authSignupCode.value.trim() || null,
+            }
+          : { email, password };
+
+        try {
+          const res = await apiFetch(endpoint, {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const detail = Array.isArray(data.detail)
+              ? data.detail.map((d) => d.msg).join(", ")
+              : data.detail || "Authentication failed";
+            throw new Error(detail);
+          }
+
+          state.token = data.token;
+          state.user = data.user;
+          localStorage.setItem(STORAGE.token, data.token);
+          await enterApp();
+        } catch (err) {
+          els.authError.textContent = err.message || "Authentication failed";
+          els.authError.classList.remove("hidden");
+        } finally {
+          els.authSubmit.disabled = false;
+        }
+      });
+
+      function logout() {
+        if (state.abortController) {
+          state.abortController.abort();
+        }
+        state.token = "";
+        state.user = null;
+        state.conversations = [];
+        state.activeConvId = null;
+        localStorage.removeItem(STORAGE.token);
+        els.appShell.classList.add("hidden");
+        els.authScreen.classList.remove("hidden");
+      }
+
+      els.logoutBtn.addEventListener("click", logout);
+
+      // --- Usage & Traces ---
+      async function refreshUsage() {
+        try {
+          const res = await apiFetch("/usage");
+          if (!res.ok) return;
+          const data = await res.json();
+          const calls = Number(data.calls_today) || 0;
+          const limit = Math.max(1, Number(data.daily_limit) || 40);
+          const rpm = Number(data.runs_per_min_limit) || 2;
+          const pct = Math.min(100, Math.round((calls / limit) * 100));
+
+          els.usageText.textContent = `${calls} / ${limit} calls today`;
+          els.usageRpm.textContent = `${rpm}/min`;
+          els.usageFill.style.width = `${pct}%`;
+          els.usageFill.classList.toggle("high", pct >= 80);
+        } catch {
+          // Ignore transient usage refresh errors
+        }
+      }
+
+      async function refreshTraces() {
+        els.traceList.innerHTML = `<div style="color: var(--text-muted);">Loading traces...</div>`;
+        try {
+          const res = await apiFetch("/traces?limit=10");
+          if (!res.ok) throw new Error("Failed to load traces");
+          const runs = await res.json();
+          if (!runs.length) {
+            els.traceList.innerHTML = `<div style="color: var(--text-muted);">No runs recorded yet.</div>`;
+            return;
+          }
+
+          els.traceList.innerHTML = runs
+            .map((run) => {
+              const conf =
+                typeof run.route_confidence === "number"
+                  ? ` (${Math.round(run.route_confidence * 100)}%)`
+                  : "";
+              const routeStr = `${run.route || "n/a"}${conf} -> ${run.provider}`;
+              const fo = run.failover ? " | failover" : "";
+              const traceJson = escapeHtml(JSON.stringify(run.trace || {}, null, 2));
+              return `
+                <details class="trace-item">
+                  <summary>
+                    <div class="trace-row-top">
+                      <span>${escapeHtml(routeStr)}</span>
+                      <span class="pill ${run.stop_reason === "done" ? "ok" : "warn"}">${escapeHtml(run.stop_reason || "?")}</span>
+                    </div>
+                    <div class="trace-row-sub">
+                      steps: ${run.steps} | ${formatLatency(run.latency_ms)} | ${run.tokens} tok${fo} | ${formatRelativeTime(run.created_at)}
+                    </div>
+                  </summary>
+                  <pre class="trace-pre">${traceJson}</pre>
+                </details>
+              `;
+            })
+            .join("");
+        } catch (err) {
+          els.traceList.innerHTML = `<div style="color: var(--err-text);">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      els.tracesPanel.addEventListener("toggle", () => {
+        if (els.tracesPanel.open) refreshTraces();
+      });
+
+      els.refreshTracesBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        els.tracesPanel.open = true;
+        refreshTraces();
+      });
+
+      // --- Conversations ---
+      function renderConversationList() {
+        if (!state.conversations.length) {
+          els.convList.innerHTML = `<div class="conv-empty">No conversations yet.<br>Send a message or click + New chat.</div>`;
+          return;
+        }
+
+        els.convList.innerHTML = state.conversations
+          .map((conv) => {
+            const active = conv.id === state.activeConvId ? "active" : "";
+            return `
+              <button type="button" class="conv-item ${active}" data-id="${escapeHtml(conv.id)}">
+                <div class="conv-title">${escapeHtml(conv.title || "New chat")}</div>
+                <div class="conv-meta">${formatRelativeTime(conv.updated_at)}</div>
+              </button>
+            `;
+          })
+          .join("");
+
+        els.convList.querySelectorAll(".conv-item").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-id");
+            if (id) {
+              els.sidebar.classList.remove("open");
+              selectConversation(id);
+            }
+          });
+        });
+      }
+
+      async function loadConversations(selectFirst = false) {
+        const res = await apiFetch("/conversations");
+        if (!res.ok) return;
+        state.conversations = await res.json();
+        renderConversationList();
+
+        if (selectFirst && state.conversations.length && !state.activeConvId) {
+          await selectConversation(state.conversations[0].id);
+        }
+      }
+
+      async function createNewConversation(initialMessage = null) {
+        const body = initialMessage ? { message: initialMessage } : {};
+        const res = await apiFetch("/conversations", {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) throw new Error("Failed to create conversation");
+        const conv = await res.json();
+        state.conversations.unshift(conv);
+        state.activeConvId = conv.id;
+        els.topbarTitle.textContent = conv.title || "New chat";
+        renderConversationList();
+        clearMessagesUI();
+        return conv;
+      }
+
+      function clearMessagesUI() {
+        els.messagesInner.innerHTML = "";
+        els.messagesInner.appendChild(els.emptyChat);
+        els.emptyChat.classList.remove("hidden");
+      }
+
+      function hideEmptyChat() {
+        els.emptyChat.classList.add("hidden");
+      }
+
+      function appendUserBubble(text) {
+        hideEmptyChat();
+        const row = document.createElement("div");
+        row.className = "msg-row user";
+        row.innerHTML = `<div class="bubble-user">${escapeHtml(text)}</div>`;
+        els.messagesInner.appendChild(row);
+        scrollToBottom();
+      }
+
+      function createToolBlockEl(name, args, resultText = null) {
+        const details = document.createElement("details");
+        details.className = "tool-block";
+        const statusLabel = resultText === null ? "running..." : "done";
+        const statusClass = resultText === null ? "pill warn" : "pill ok";
+        const argsFormatted =
+          typeof args === "string" ? args : JSON.stringify(args ?? {}, null, 2);
+
+        details.innerHTML = `
+          <summary>
+            <span>Tool: ${escapeHtml(name || "tool")}</span>
+            <span class="${statusClass}" data-tool-status>${statusLabel}</span>
+          </summary>
+          <div class="tool-section-label">Arguments</div>
+          <pre class="tool-pre">${escapeHtml(argsFormatted)}</pre>
+          <div class="tool-section-label">Result</div>
+          <pre class="tool-pre" data-tool-result>${
+            resultText === null ? "Waiting for result..." : escapeHtml(resultText)
+          }</pre>
+        `;
+        return details;
+      }
+
+      function createAssistantCard() {
+        hideEmptyChat();
+        const row = document.createElement("div");
+        row.className = "msg-row assistant";
+
+        const card = document.createElement("div");
+        card.className = "assistant-card";
+        row.appendChild(card);
+        els.messagesInner.appendChild(row);
+
+        const toolBlocksById = new Map();
+        const pendingToolBlocks = [];
+
+        return {
+          card,
+          setRoute(ev, selectedModel) {
+            let badge = card.querySelector(".route-badge");
+            if (!badge) {
+              badge = document.createElement("div");
+              badge.className = "route-badge";
+              card.prepend(badge);
+            }
+            const conf =
+              typeof ev.confidence === "number" && ev.confidence > 0
+                ? `, ${Math.round(ev.confidence * 100)}%`
+                : "";
+            if (selectedModel === "auto") {
+              const fb = ev.fallback_used ? " (fallback)" : "";
+              badge.textContent = `Auto -> ${ev.provider}${conf}${fb}`;
+            } else {
+              badge.textContent = `Manual -> ${ev.provider}`;
+            }
+          },
+          appendText(content) {
+            const div = document.createElement("div");
+            div.className = "assistant-text";
+            div.innerHTML = renderMarkdown(content);
+            card.appendChild(div);
+            scrollToBottom();
+          },
+          addToolCall(call) {
+            const block = createToolBlockEl(call.name, call.args, null);
+            if (call.id) toolBlocksById.set(String(call.id), block);
+            pendingToolBlocks.push(block);
+            card.appendChild(block);
+            scrollToBottom();
+          },
+          setToolResult(ev) {
+            const target =
+              (ev.tool_call_id && toolBlocksById.get(String(ev.tool_call_id))) ||
+              pendingToolBlocks.shift();
+            if (target) {
+              const resPre = target.querySelector("[data-tool-result]");
+              const pill = target.querySelector("[data-tool-status]");
+              if (resPre) resPre.textContent = ev.content || "";
+              if (pill) {
+                pill.textContent = "done";
+                pill.className = "pill ok";
+              }
+            } else {
+              card.appendChild(createToolBlockEl(ev.name || "tool", {}, ev.content || ""));
+            }
+            scrollToBottom();
+          },
+          setFooter(ev) {
+            const fo = ev.failover_used ? "yes" : "no";
+            const footer = document.createElement("div");
+            footer.className = "turn-footer";
+            footer.innerHTML = `
+              <span>stop_reason: <strong>${escapeHtml(ev.stop_reason || "done")}</strong></span>
+              <span>steps: <strong>${Number(ev.steps) || 0}</strong></span>
+              <span>latency: <strong>${formatLatency(ev.latency_ms)}</strong></span>
+              <span>provider: <strong>${escapeHtml(ev.provider || "")}</strong></span>
+              <span>failover: <strong>${fo}</strong></span>
+            `;
+            card.appendChild(footer);
+            scrollToBottom();
+          },
+        };
+      }
+
+      function showBanner(kind, message, showKeyAction = false) {
+        hideEmptyChat();
+        const banner = document.createElement("div");
+        banner.className = `banner ${kind}`;
+        const span = document.createElement("span");
+        span.textContent = message;
+        banner.appendChild(span);
+
+        if (showKeyAction) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "banner-btn";
+          btn.textContent = "Add API key";
+          btn.addEventListener("click", openByoPanel);
+          banner.appendChild(btn);
+        }
+
+        els.messagesInner.appendChild(banner);
+        scrollToBottom();
+      }
+
+      async function selectConversation(conversationId) {
+        if (state.streaming) return;
+        state.activeConvId = conversationId;
+        renderConversationList();
+
+        const res = await apiFetch(`/conversations/${conversationId}/messages`);
+        if (!res.ok) return;
+        const data = await res.json();
+        els.topbarTitle.textContent = data.title || "New chat";
+
+        els.messagesInner.innerHTML = "";
+        els.messagesInner.appendChild(els.emptyChat);
+
+        const msgs = data.messages || [];
+        if (!msgs.length) {
+          els.emptyChat.classList.remove("hidden");
+          return;
+        }
+        els.emptyChat.classList.add("hidden");
+
+        // Map tool_call_id -> tool output message so historical tool calls render with results
+        const toolResultsById = new Map();
+        for (const m of msgs) {
+          if (m.role === "tool" && m.tool_call_id) {
+            toolResultsById.set(String(m.tool_call_id), m.content || "");
+          }
+        }
+
+        let currentTurn = null;
+        for (const m of msgs) {
+          if (m.role === "user") {
+            currentTurn = null;
+            appendUserBubble(m.content || "");
+          } else if (m.role === "assistant") {
+            if (!currentTurn) currentTurn = createAssistantCard();
+            if (m.content && m.content.trim()) {
+              currentTurn.appendText(m.content);
+            }
+            for (const call of m.tool_calls || []) {
+              const resText = call.id ? toolResultsById.get(String(call.id)) ?? "" : "";
+              currentTurn.card.appendChild(createToolBlockEl(call.name, call.args, resText));
+            }
+          } else if (m.role === "tool" && !m.tool_call_id) {
+            if (!currentTurn) currentTurn = createAssistantCard();
+            currentTurn.card.appendChild(createToolBlockEl(m.name || "tool", {}, m.content || ""));
+          }
+        }
+        scrollToBottom();
+      }
+
+      els.newChatBtn.addEventListener("click", async () => {
+        if (state.streaming) return;
+        els.sidebar.classList.remove("open");
+        try {
+          await createNewConversation();
+          els.promptInput.focus();
+        } catch (err) {
+          showBanner("err", err.message);
+        }
+      });
+
+      els.mobileMenuBtn.addEventListener("click", () => {
+        els.sidebar.classList.toggle("open");
+      });
+
+      // --- SSE Streaming Chat ---
+      function setStreaming(active) {
+        state.streaming = active;
+        els.sendBtn.disabled = active;
+        els.stopBtn.classList.toggle("hidden", !active);
+      }
+
+      els.stopBtn.addEventListener("click", () => {
+        if (state.abortController) {
+          state.abortController.abort();
+        }
+      });
+
+      async function sendMessage(text) {
+        if (!text || state.streaming) return;
+        const selectedModel = els.modelSelect.value;
+
+        setStreaming(true);
+        const controller = new AbortController();
+        state.abortController = controller;
+
+        try {
+          let convId = state.activeConvId;
+          let wasNew = false;
+          if (!convId) {
+            const conv = await createNewConversation(text);
+            convId = conv.id;
+            wasNew = true;
+          } else {
+            const existing = state.conversations.find((c) => c.id === convId);
+            if (existing && existing.title === "New chat") wasNew = true;
+          }
+
+          appendUserBubble(text);
+
+          const res = await apiFetch(`/chat/${convId}`, {
+            method: "POST",
+            headers: getByoHeaders(),
+            body: JSON.stringify({ message: text, model: selectedModel }),
+            signal: controller.signal,
+          });
+
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            if (res.status === 429 && errData.type === "quota") {
+              const waitHint = errData.retry_after_s
+                ? ` Try again in ~${errData.retry_after_s} s, or use your own API key.`
+                : " Or use your own API key to bypass shared limits.";
+              showBanner("warn", `${errData.message || "Quota exceeded."}${waitHint}`, true);
+              return;
+            }
+            throw new Error(errData.detail || errData.message || `Request failed (${res.status})`);
+          }
+
+          if (!res.body) {
+            throw new Error("Streaming response body is unavailable.");
+          }
+
+          const turn = createAssistantCard();
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder("utf-8");
+          let buffer = "";
+          let receivedVisibleContent = false;
+
+          const handleEvent = (ev) => {
+            if (!ev || typeof ev !== "object") return;
+            switch (ev.type) {
+              case "route":
+                turn.setRoute(ev, selectedModel);
+                break;
+              case "text":
+                if (ev.content) {
+                  receivedVisibleContent = true;
+                  turn.appendText(ev.content);
+                }
+                break;
+              case "tool_call":
+                receivedVisibleContent = true;
+                turn.addToolCall(ev);
+                break;
+              case "tool_result":
+                turn.setToolResult(ev);
+                break;
+              case "busy": {
+                const waitSec = ev.retry_after_s ?? "?";
+                showBanner(
+                  "warn",
+                  `Model usage is high right now. Try again in ~${waitSec} s, or use your own API key.`,
+                  true
+                );
+                break;
+              }
+              case "error":
+                showBanner("err", ev.message || "An error occurred while generating a response.");
+                break;
+              case "done":
+                turn.setFooter(ev);
+                break;
+            }
+          };
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            const frames = buffer.split(/\r?\n\r?\n/);
+            buffer = frames.pop() || "";
+
+            for (const frame of frames) {
+              for (const line of frame.split(/\r?\n/)) {
+                if (!line.startsWith("data:")) continue;
+                const jsonStr = line.slice(5).trim();
+                if (!jsonStr) continue;
+                try {
+                  handleEvent(JSON.parse(jsonStr));
+                } catch {
+                  // Ignore malformed partial SSE line
+                }
+              }
+            }
+          }
+
+          if (!receivedVisibleContent && !turn.card.children.length) {
+            turn.card.parentElement?.remove();
+          }
+
+          await Promise.all([
+            refreshUsage(),
+            wasNew ? loadConversations(false) : Promise.resolve(),
+            els.tracesPanel.open ? refreshTraces() : Promise.resolve(),
+          ]);
+
+          const updatedConv = state.conversations.find((c) => c.id === convId);
+          if (updatedConv) {
+            els.topbarTitle.textContent = updatedConv.title || "New chat";
+          }
+        } catch (err) {
+          if (err.name === "AbortError") {
+            showBanner("warn", "Generation stopped.");
+          } else {
+            showBanner("err", err.message || "Failed to send message.");
+          }
+        } finally {
+          state.abortController = null;
+          setStreaming(false);
+          els.promptInput.focus();
+        }
+      }
+
+      els.composer.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = els.promptInput.value.trim();
+        if (!text || state.streaming) return;
+        els.promptInput.value = "";
+        els.promptInput.style.height = "auto";
+        sendMessage(text);
+      });
+
+      els.promptInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          els.composer.requestSubmit();
+        }
+      });
+
+      els.promptInput.addEventListener("input", () => {
+        els.promptInput.style.height = "auto";
+        els.promptInput.style.height = `${Math.min(els.promptInput.scrollHeight, 180)}px`;
+      });
+
+      // --- Boot ---
+      async function enterApp() {
+        if (!state.user) {
+          const res = await apiFetch("/auth/me");
+          if (!res.ok) {
+            logout();
+            return;
+          }
+          state.user = await res.json();
+        }
+
+        els.userEmail.textContent = state.user.email || "";
+        loadStoredKeys();
+        els.authScreen.classList.add("hidden");
+        els.appShell.classList.remove("hidden");
+
+        await Promise.all([loadConversations(true), refreshUsage()]);
+        els.promptInput.focus();
+      }
+
+      if (state.token) {
+        enterApp().catch(() => logout());
+      }
+    })();
+  </script>
+</body>
+</html>

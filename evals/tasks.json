@@ -1,0 +1,74 @@
+[
+  {
+    "id": "simple_1",
+    "prompt": "What is the capital city of Japan? Reply with just the city name.",
+    "type": "simple",
+    "expected_regex": "\\bTokyo\\b"
+  },
+  {
+    "id": "simple_2",
+    "prompt": "In Python, which built-in keyword is used inside a function to turn it into a generator? Reply with just the keyword.",
+    "type": "simple",
+    "expected_regex": "\\byield\\b"
+  },
+  {
+    "id": "simple_3",
+    "prompt": "What 3-digit HTTP status code indicates 'Not Found'? Reply with just the number.",
+    "type": "simple",
+    "expected_regex": "\\b404\\b"
+  },
+  {
+    "id": "simple_4",
+    "prompt": "Which chemical element has atomic number 79 and symbol Au? Reply with just its English name.",
+    "type": "simple",
+    "expected_regex": "\\bGold\\b"
+  },
+  {
+    "id": "tools_1",
+    "prompt": "Use Python to compute the exact sum of all prime numbers strictly less than 500. Print and state the exact integer.",
+    "type": "tools",
+    "expected_regex": "21,?536"
+  },
+  {
+    "id": "tools_2",
+    "prompt": "Use Python to compute the sum of cubes `sum(i**3 for i in range(1, 26))`. Print and state the exact integer.",
+    "type": "tools",
+    "expected_regex": "105,?625"
+  },
+  {
+    "id": "tools_3",
+    "prompt": "Use Python to compute the dot product of `[17, 23, 31, 43, 59]` and `[61, 53, 47, 37, 29]`. Print and state the exact integer.",
+    "type": "tools",
+    "expected_regex": "7,?015"
+  },
+  {
+    "id": "tools_4",
+    "prompt": "Use Python to compute the 40th Fibonacci number where F(0)=0, F(1)=1, F(2)=1. Print and state the exact integer.",
+    "type": "tools",
+    "expected_regex": "102,?334,?155"
+  },
+  {
+    "id": "tools_5",
+    "prompt": "Use Python to compute the population standard deviation `numpy.std([12, 15, 18, 22, 25, 28, 30, 34])` rounded to 4 decimal places. Print and state the number.",
+    "type": "tools",
+    "expected_regex": "7\\.1589"
+  },
+  {
+    "id": "hard_1",
+    "prompt": "First write a CSV file `/workspace/orders.csv` with header `item,qty,price` and rows: `apple,12,1.50`, `banana,20,0.75`, `cherry,8,3.25`, `date,5,4.50`. Next, in a second step, read `/workspace/orders.csv` with pandas, add a `total` column (`qty * price`), save the result to `/workspace/orders_total.csv`, and report the grand total revenue rounded to 2 decimal places.",
+    "type": "hard",
+    "expected_regex": "81\\.50?"
+  },
+  {
+    "id": "hard_2",
+    "prompt": "First write a JSON file `/workspace/readings.json` containing `[14, 27, 33, 41, 52, 68, 75, 90]`. Next, in a second step, read `/workspace/readings.json`, filter to numbers strictly greater than 30, compute their exact integer sum, save that sum to `/workspace/filtered_sum.txt`, and report the sum.",
+    "type": "hard",
+    "expected_regex": "\\b359\\b"
+  },
+  {
+    "id": "hard_3",
+    "prompt": "First write a text file `/workspace/scores.txt` with one integer per line: 84, 91, 76, 88, 95, 67, 90. Next, in a second step, read `/workspace/scores.txt`, add a 5-point curve to each score capped at 100 (`min(100, x + 5)`), save the curved scores to `/workspace/curved.txt`, and report the mean of the curved scores rounded to 2 decimal places.",
+    "type": "hard",
+    "expected_regex": "89\\.43"
+  }
+]
