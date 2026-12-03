@@ -122,7 +122,7 @@ class Sandbox:
             _PIDS_LIMIT,
             "--read-only",
             "--tmpfs",
-            f"/workspace:rw,size={_WORKSPACE_TMPFS_SIZE}",
+            f"/workspace:rw,uid=1000,gid=1000,size={_WORKSPACE_TMPFS_SIZE}",
             "--tmpfs",
             f"/tmp:rw,size={_TMP_TMPFS_SIZE}",
             "--user",

@@ -25,13 +25,12 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.postgres.aio import AsyncPostgresStore
 from pydantic import BaseModel, field_validator
 
-from app import auth, db, usage
+from app import auth, db, router, usage
 from app.agent import models
 from app.agent.graph import build_graph
 from app.agent.state import ModelChoice
 from app.config import settings
 from app.sandbox import docker_sandbox as sandbox
-from app import auth, db, router, usage
 
 
 def selector_loop_setup(use_subprocess: bool = False) -> None:
@@ -360,6 +359,7 @@ async def chat(
         stop_reason: str | None = None
         trace_events: list[dict[str, Any]] = []
         error_detail: str | None = None
+        done_sent = False
 
         # Scopes BYO API keys strictly to this streaming task via ContextVar
         keys_token = models.request_keys.set(byo_keys)
@@ -509,6 +509,7 @@ async def chat(
 
         else:
             latency_ms = int((time.monotonic() - start_mono) * 1000)
+            done_sent = True
             yield _sse(
                 {
                     "type": "done",
@@ -523,11 +524,11 @@ async def chat(
 
         finally:
             latency_ms = int((time.monotonic() - start_mono) * 1000)
-            if stop_reason in ("error", "busy") and error_detail is not None:
+            if not done_sent and stop_reason != "cancelled":
                 yield _sse(
                     {
                         "type": "done",
-                        "stop_reason": stop_reason,
+                        "stop_reason": stop_reason or "error",
                         "steps": steps,
                         "latency_ms": latency_ms,
                         "provider": provider,

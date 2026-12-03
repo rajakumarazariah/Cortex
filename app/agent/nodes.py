@@ -397,7 +397,6 @@ async def summarize_node(state: AgentState) -> dict[str, Any]:
     prompt_parts.append(f"Messages to incorporate:\n{transcript}")
 
     try:
-        summary_model = models.build_summary_model()
         response = await models.call_summary_model(
     [
         SystemMessage(

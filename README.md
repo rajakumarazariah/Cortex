@@ -1,9 +1,10 @@
 # harness-chat
 
-A Claude-like full-stack AI chat application backed by an explicit LangGraph `StateGraph` agent harness with low-latency routing, multi-provider failover, and isolated Docker code execution.  
-Built from primitives (`StateGraph`, `ToolNode`, checkpointers, `BaseStore`) instead of opaque prebuilt agents so every guardrail, retry, and context boundary is inspectable.
+A full-stack, Claude-themed AI chat and code-execution platform built on an explicit LangGraph `StateGraph` agent harness, FastAPI Server-Sent Events (SSE), Neon Postgres persistence, low-latency Gemini Decisions routing, cross-provider failover, and isolated per-user Docker sandboxes.
 
-## Agent Graph
+Instead of wrapping an opaque prebuilt agent, every node, conditional edge, rate limiter, retry budget, context boundary, and sandbox constraint is implemented explicitly and inspectable end to end.
+
+## Architecture & Agent Graph
 
 ```mermaid
 flowchart TD
@@ -20,91 +21,102 @@ flowchart TD
     summarize --> END
 ```
 
+### Project Layout
+
+| Path | Responsibility |
+| :--- | :--- |
+| `app/main.py` | FastAPI lifespan (`AsyncPostgresSaver`, `AsyncPostgresStore`), `/conversations`, `/chat/{conversation_id}` SSE stream, `/usage`, `/traces`, `/health`, and static UI mount. |
+| `app/config.py` | Typed `Settings` loader with startup validation for required environment variables and tunables. |
+| `app/router.py` | `gemini-decision-1` confidence-based classifier (`simple` / `tools` / `hard`), 128-entry LRU cache, and timeout/error fallback to `DEFAULT_PROVIDER`. |
+| `app/agent/state.py` | `AgentState` `TypedDict` separating persisted thread state (`messages`, `summary`) from per-turn fields (`steps`, `deadline`, `stop_reason`, `tokens`, `failover_used`). |
+| `app/agent/graph.py` | Compiles `StateGraph(AgentState)` with `router`, `agent`, `ToolNode(handle_tool_errors=True)`, `repair`, `stop`, and `summarize`. |
+| `app/agent/nodes.py` | Implements `router_node`, `agent_node`, `after_agent`, `repair_node`, `stop_node`, and `summarize_node`. |
+| `app/agent/models.py` | `SlidingWindowRateLimiter`, retry/backoff (`_invoke_with_retry`), single-hop `groq` ↔ `gemini` failover (`call_model`), summary model calls, and `ContextVar` BYO key resolution. |
+| `app/agent/tools.py` | `run_python`, `run_shell`, `save_memory` (`InjectedStore`), and `load_skill` with `MAX_TOOL_OUTPUT_CHARS` truncation. |
+| `app/sandbox/docker_sandbox.py` | Lazy per-user container lifecycle (`hc-<user_id>`), resource caps, timeout process cleanup, and 10-minute idle container eviction. |
+| `app/skills.py` & `skills/*/SKILL.md` | Indexes `name`/`description` YAML frontmatter at import time and loads full instructions (`code-runner`, `data-analysis`, `debugging-python`) on demand. |
+| `app/auth.py`, `app/db.py`, `app/usage.py` | Argon2 password hashing, HS256 JWT auth, Neon-compatible `AsyncConnectionPool`, run tracing, and per-user rate/concurrency/daily quotas. |
+| `app/static/index.html` | Single-page chat UI with light/dark theme, model selector (`auto`/`groq`/`gemini`), BYO API key headers, live tool trace display, and usage/traces panels. |
+| `evals/` | Deterministic 12-task benchmark suite (`tasks.json`), resumable runner (`run_evals.py`), raw JSONL logs (`results.jsonl`), and Markdown report (`results.md`). |
+
 ## Harness Techniques Map
 
 | Harness Technique | Implementation | What It Does |
 | :--- | :--- | :--- |
-| **Step / time / repeat limits** | `app/agent/nodes.py`, `app/config.py` | Caps agent turns at `MAX_STEPS`, enforces a wall-clock `RUN_TIMEOUT_S` deadline, and halts after 3 identical `(tool, args)` calls in one turn via `stop_node`. |
-| **Rate limiting** | `app/agent/models.py`, `app/router.py`, `app/config.py` | Enforces `RPM_LIMIT` (4 RPM) per provider and router using `InMemoryRateLimiter` with non-blocking polling up to `RATE_WAIT_MAX_S`. |
-| **Retry** | `app/agent/models.py`, `app/config.py` | Wraps model runnables in `.with_retry(...)` up to `LLM_RETRIES` for transient `429`, `5xx`, and timeout/connection errors while disabling SDK-level double retries. |
-| **Failover** | `app/agent/models.py`, `app/agent/nodes.py` | Fails over once from `groq` to `gemini` (or vice versa) when the primary provider is rate-limited or errors out, surfacing `ModelBusy` if both are saturated. |
-| **Tool-call repair** | `app/agent/nodes.py`, `app/agent/graph.py` | Converts `invalid_tool_calls` (malformed JSON args) into corrective `ToolMessage`s in `repair_node` so the model can self-correct on the next step. |
-| **Sandbox isolation** | `app/sandbox/docker_sandbox.py`, `app/sandbox/Dockerfile`, `app/agent/tools.py` | Runs Python and shell commands per user in a `--network none`, `--read-only`, `--cpus 0.5`, `--memory 256m`, `--pids-limit 64` container with a `64m` `/workspace` tmpfs. |
-| **Trimming** | `app/agent/nodes.py`, `app/config.py` | Bounds prompt history to `CONTEXT_MAX_TOKENS` using `trim_messages(..., strategy="last", start_on="human")` before every model call. |
-| **Summarization** | `app/agent/nodes.py`, `app/agent/models.py`, `app/config.py` | Compresses older turns into `state["summary"]` via a fast summary model once history crosses `SUMMARY_TRIGGER_TOKENS`, pruning old messages with `RemoveMessage`. |
-| **Skills** | `app/skills.py`, `app/agent/tools.py`, `skills/*/SKILL.md` | Indexes only YAML frontmatter (`name`, `description`) into the system prompt at startup and lazily loads full Markdown instructions on `load_skill`. |
-| **Per-user quotas** | `app/usage.py`, `app/db.py`, `app/main.py` | Enforces sliding-window `USER_RUNS_PER_MIN`, `USER_MAX_CONCURRENT_RUNS`, and Postgres-backed `USER_DAILY_LLM_CALLS` (bypassed when BYO keys are supplied). |
-| **Tracing** | `app/main.py`, `app/db.py`, `app/static/index.html` | Streams SSE node updates (`route`, `text`, `tool_call`, `tool_result`, `done`) and persists structured run metadata and event traces to Neon Postgres (`runs`). |
-| **Evals** | `evals/tasks.json`, `evals/run_evals.py` | Benchmarks `groq`, `gemini`, and `auto` across 12 deterministic Q&A, code-execution, and multi-step file tasks with resumable `results.jsonl` and `results.md` output. |
+| **Confidence-based routing** | `app/router.py`, `app/agent/nodes.py` | Classifies prompts via Gemini Decisions API (`gemini-decision-1`) into `simple`, `tools`, or `hard`, caching normalized prompts in an LRU cache (128 entries) and failing open below `ROUTER_MIN_CONFIDENCE` or `ROUTER_TIMEOUT_S`. |
+| **Step / time / repeat limits** | `app/agent/nodes.py`, `app/config.py` | Caps agent turns at `MAX_STEPS`, enforces a wall-clock `RUN_TIMEOUT_S` deadline, and halts via `stop_node` after 3 identical `(tool, args)` calls in one turn while closing dangling tool calls cleanly. |
+| **Sliding-window rate limiting** | `app/agent/models.py`, `app/config.py` | Enforces a rolling 60-second `RPM_LIMIT` per provider (`groq`, `gemini`) with `SlidingWindowRateLimiter` (no cold-start penalty) and a separate `router_limiter` (120 RPM default). |
+| **Retry & cross-provider failover** | `app/agent/models.py` | Disables hidden SDK retries (`max_retries=0/1`), retries transient `429`/`5xx`/timeout/`tool_use_failed` errors up to `LLM_RETRIES`, and fails over once between `groq` and `gemini` before surfacing `ModelBusy`. |
+| **Tool-call self-repair** | `app/agent/nodes.py`, `app/agent/graph.py` | Routes `invalid_tool_calls` (malformed JSON arguments) to `repair_node`, returning corrective `ToolMessage`s so the model can retry with valid schema arguments. |
+| **Sandbox isolation** | `app/sandbox/docker_sandbox.py`, `app/sandbox/Dockerfile` | Runs `run_python` and `run_shell` per user in a `--network none`, `--read-only`, `--cpus 0.5`, `--memory 256m`, `--pids-limit 64`, UID `1000` container with a `64m` `/workspace` tmpfs and `pandas`/`numpy`/`matplotlib`. |
+| **Trimming & rolling summarization** | `app/agent/nodes.py`, `app/agent/models.py` | Bounds prompt history to `CONTEXT_MAX_TOKENS` via `trim_messages(..., strategy="last", start_on="human")` and compresses older turns into `state["summary"]` once thread tokens pass `SUMMARY_TRIGGER_TOKENS`, pruning old messages with `RemoveMessage`. |
+| **Cross-thread memory & lazy skills** | `app/agent/tools.py`, `app/skills.py` | Persists durable facts under `("memories", user_id)` in `AsyncPostgresStore` (fetching top 10 per turn) and keeps system prompts compact by loading full `SKILL.md` bodies only on `load_skill`. |
+| **Per-user quotas & BYO keys** | `app/usage.py`, `app/main.py`, `app/agent/models.py` | Enforces `USER_RUNS_PER_MIN`, `USER_MAX_CONCURRENT_RUNS`, and Postgres-backed `USER_DAILY_LLM_CALLS`; BYO `X-Groq-Key` / `X-Gemini-Key` headers flow through a `ContextVar` (`request_keys`) so keys are never serialized to checkpoints or logs. |
+| **SSE streaming & run tracing** | `app/main.py`, `app/db.py` | Streams `route`, `text`, `tool_call`, `tool_result`, `busy`, `error`, and `done` SSE events and persists structured traces (`provider`, `route`, `route_confidence`, `steps`, `stop_reason`, `failover`, `latency_ms`, `tokens`, `trace`) to Postgres `runs`. |
 
 ## Evals & Results
 
-Run the benchmark suite across providers and `auto` routing (resumable via `evals/results.jsonl`):
+Run the benchmark suite across `groq`, `gemini`, and `auto` routing (resumable via `evals/results.jsonl`, outputting `evals/results.md`):
 
 ```bash
 python -m evals.run_evals --providers groq gemini auto --limit 12
 ```
 
-Each `(provider, task)` run uses `InMemorySaver`, `InMemoryStore`, a fresh `thread_id`, and active provider RPM limiters while recording regex pass/fail, agent steps, end-to-end latency, `stop_reason`, failover usage, busy retries, and router classification accuracy (`route == task["type"]`).
+Each `(provider, task)` pair runs in a fresh `thread_id` backed by `InMemorySaver` and `InMemoryStore` with active provider `SlidingWindowRateLimiter`s across 12 tasks:
+- **Simple Q&A (`simple_1`–`simple_4`)**: factual answers expecting no tool calls.
+- **Single-step computation (`tools_1`–`tools_5`)**: prime sums, sum of cubes, dot product, Fibonacci `F(40)`, and NumPy standard deviation inside the Docker sandbox.
+- **Multi-step file workflows (`hard_1`–`hard_3`)**: writing CSV/JSON/text files under `/workspace` and reading/transforming them in subsequent steps with `pandas` and Python.
 
-| Mode | Pass Rate | Avg Latency (ms) | Avg Steps | Failovers | Busy Count | Router Accuracy |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `groq` | — / 12 | — | — | — | — | n/a |
-| `gemini` | — / 12 | — | — | — | — | n/a |
-| `auto` | — / 12 | — | — | — | — | — / 12 |
+### Recorded Results (`evals/results.md` & `evals/results.jsonl`)
 
-*(Populate from `evals/results.md` after running the suite against your `.env` keys.)*
+| Mode | Pass Rate | Avg Latency (ms) | Median Latency (ms) | Avg Steps | Failovers | Busy Count | Total Tokens | Router Accuracy |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `groq` | 12/12 (100%) | 2526 | 2126.5 | 2.42 | 0 | 3 | 27,467 | n/a |
+| `gemini` | 12/12 (100%) | 2000 | 1951.0 | 2.42 | 0 | 2 | 28,133 | n/a |
+| `auto` | 12/12 (100%) | 2773 | 2849.0 | 2.42 | 5 | 1 | 27,353 | 12/12 (100%) |
+| **Overall (36 runs)** | **36/36 (100%)** | **2433** | **2050.0** | **2.42** | **5** | **6** | **82,953** | **12/12 (100%)** |
 
-## What I Learned (LangChain & LangGraph Concepts)
+Key observations from `evals/results.jsonl`:
+- **Zero failures across all modes:** All 36 runs completed with `stop_reason="done"` and passed regex verification.
+- **Perfect classification:** In `auto` mode, `gemini-decision-1` classified all 12 prompts accurately (`4/4` `simple` → `groq`, `5/5` `tools` → `gemini`, `3/3` `hard` → `gemini`).
+- **Resilient failover under contention:** During `auto` mode, 5 tool/hard tasks (`tools_1`, `tools_2`, `hard_1`, `hard_2`, `hard_3`) automatically failed over from `gemini` to `groq` and completed cleanly, cutting busy retries down to `1` (vs. `3` for `groq`-only and `2` for `gemini`-only).
 
-- **`StateGraph`, `TypedDict`, and `add_messages` (`app/agent/state.py`, `app/agent/graph.py`):** Separating persistent fields (`messages`, `summary`) from per-turn fields (`steps`, `deadline`, `stop_reason`) lets `main.py` reset turn guardrails on every request without wiping checkpointed history.
-- **Explicit Nodes & Conditional Edges (`app/agent/nodes.py`, `app/agent/graph.py`):** Writing `after_agent` as a pure routing function makes control flow deterministic—separating normal tool execution (`tools`), malformed JSON recovery (`repair`), guardrail halts (`stop`), and history compression (`summarize`).
-- **`ToolNode(handle_tool_errors=True)` (`app/agent/graph.py`, `app/agent/tools.py`):** Returning tool exceptions as `ToolMessage`s keeps the message sequence valid (`AIMessage` with `tool_calls` followed by matching `ToolMessage` IDs) so the model can recover instead of crashing the graph.
-- **Checkpointers & `RemoveMessage` (`app/main.py`, `app/agent/nodes.py`, `evals/run_evals.py`):** Swapping `AsyncPostgresSaver` in production for `InMemorySaver` in evals requires zero graph changes, while `RemoveMessage` deletes summarized messages cleanly from persisted state.
-- **Cross-Thread `BaseStore` + `InjectedStore` (`app/main.py`, `app/agent/tools.py`, `app/agent/nodes.py`):** Storing long-term facts under `("memories", user_id)` in `AsyncPostgresStore` keeps user preferences persistent across conversations without bloating individual thread checkpoints.
-- **`trim_messages` & Token Budgeting (`app/agent/nodes.py`):** Using `start_on="human"` prevents orphaned `ToolMessage`s at the start of the trimmed context window, which would otherwise trigger provider schema errors.
-- **Runnables, Rate Limiters & `ContextVar` Security (`app/agent/models.py`, `app/main.py`):** Composing `model.bind_tools(...).with_retry(...)` with `InMemoryRateLimiter` centralizes resilience, while passing BYO API keys through a `ContextVar` ensures user keys are never serialized into Postgres checkpoints or logs.
-
-## Local Run Steps
+## Local Setup & Run
 
 1. **Configure environment variables:**
    ```bash
    cp .env.example .env
-   # Fill in DATABASE_URL, JWT_SECRET, GEMINI_API_KEY, GROQ_API_KEY, and model names
+   # Set DATABASE_URL, JWT_SECRET, GEMINI_API_KEY, GROQ_API_KEY, and model names
    ```
-2. **Install Python dependencies:**
+2. **Install Python dependencies (Python 3.12):**
    ```bash
-   python3.12 -m venv .venv
-   source .venv/bin/activate
+   python -m venv .venv
+   # Linux/macOS: source .venv/bin/activate
+   # Windows PowerShell: .venv\Scripts\Activate.ps1
    pip install -r requirements.txt
    ```
 3. **Build the isolated sandbox image:**
    ```bash
    docker build -t harness-sandbox app/sandbox
    ```
-4. **Start the server (must use `--workers 1`):**
+4. **Start the server (single worker required):**
    ```bash
    uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
    ```
-5. **Open the UI and run evals:**
-   - Visit `http://localhost:8000` to sign up and chat.
-   - Run `python -m evals.run_evals --providers groq gemini auto --limit 12` to generate `evals/results.md`.
+   *(On Windows, `python -m app.main` automatically configures `WindowsSelectorEventLoopPolicy` required by `psycopg` async pools.)*
+5. **Use the app & run evals:**
+   - Open `http://localhost:8000` to register/sign in and chat.
+   - Run `python -m evals.run_evals --providers groq gemini auto --limit 12` to reproduce `evals/results.jsonl` and `evals/results.md`.
 
-## Free Deployment Notes
+## Deployment Notes & Limitations
 
-- **Database (Neon Postgres free tier):** `app/db.py` sets `prepare_threshold=None` to avoid prepared-statement errors behind Neon's PgBouncer pooler and closes idle connections after 5 minutes (`_POOL_MAX_IDLE_S = 300`) so compute scales to zero cleanly.
-- **App Hosting (Render / Railway / Fly.io free or starter tier):** Deploy the root `Dockerfile` with `--workers 1` and `1` replica so in-memory rate limiters and concurrency slots remain accurate.
-- **Sandbox on PaaS:** Hosts without `/var/run/docker.sock` access cannot spawn sibling Docker containers—set `ENABLE_SANDBOX=false` in production (the agent automatically omits `run_python` and `run_shell` while keeping chat, routing, skills, and memory active).
-- **Free-Tier LLM Quotas:** With `RPM_LIMIT=4`, shared server keys stay just under 5 RPM ceilings; users can paste their own `X-Groq-Key` or `X-Gemini-Key` in the sidebar to bypass shared server rate limits and daily quotas.
+- **Neon Postgres pooling:** `app/db.py` sets `prepare_threshold=None` for PgBouncer compatibility and closes idle connections after 5 minutes (`_POOL_MAX_IDLE_S = 300.0`) so Neon compute scales to zero.
+- **Single-worker state:** `SlidingWindowRateLimiter`, per-user burst/concurrency trackers (`app/usage.py`), the active sandbox registry, and the router LRU cache live in process memory; deploy with `--workers 1` and `1` replica unless moved to Redis.
+- **PaaS without Docker socket:** Platforms without `/var/run/docker.sock` should set `ENABLE_SANDBOX=false` (the agent automatically omits `run_python` and `run_shell` while keeping chat, routing, skills, and memory active).
+- **Node-level streaming & approximate token counting:** `graph.astream(..., stream_mode="updates")` emits per-node updates rather than token-by-token deltas, and context trimming uses `count_tokens_approximately`.
 
-## Honest Limitations
+## Resume Bullets
 
-- **Single-worker state:** Rate limiters (`InMemoryRateLimiter`), per-user concurrency/minute counters, and the router LRU cache live in process memory; scaling horizontally requires moving them to Redis.
-- **Node-level SSE updates:** `graph.astream(..., stream_mode="updates")` emits complete assistant messages per step rather than token-by-token deltas (`astream_events`).
-- **Approximate token counting:** `count_tokens_approximately` estimates tokens heuristically rather than using provider-specific tokenizers.
-- **Docker socket dependency:** Enabling `ENABLE_SANDBOX=true` requires Docker CLI access on the host, which is unsupported on standard serverless platforms.
-- **Sequential slot polling & regex evals:** `_acquire_slot` polls providers sequentially every second, and `evals/run_evals.py` grades responses via regex rather than AST/artifact assertions.
-
-## Resume Bullet
-
-- Built **harness-chat**, a full-stack multi-provider AI agent platform using **LangGraph (`StateGraph`, `AsyncPostgresSaver`, `AsyncPostgresStore`)**, **FastAPI (SSE)**, and **Docker** with confidence-based routing, `4 RPM` token-bucket rate limiting, automatic cross-provider failover, malformed tool-call self-repair, and rolling context summarization—achieving **[__]%** task pass rate across **[__]** sandboxed benchmarks at **[__] ms** median latency and **[__]%** routing accuracy.
+- Accomplished **100% end-to-end task reliability (36/36 runs passing)** across Q&A, Python execution, and multi-step file workflows as measured by a **2,050 ms median latency (2,433 ms average)** and **2.42 average steps per task** in `evals/results.md` and `evals/results.jsonl`, by architecting an explicit LangGraph `StateGraph` harness (`router → agent → tools/repair/stop/summarize`) with `MAX_STEPS`/wall-clock/repeat-call guardrails, malformed tool-call self-repair, and Neon Postgres checkpointing (`AsyncPostgresSaver`) and cross-thread memory (`AsyncPostgresStore`).
+- Accomplished **zero failed runs under free-tier rate-limit contention and 100% prompt-tier routing accuracy (12/12)** as measured by **5/5 automatic cross-provider failovers** completing with `stop_reason="done"` and a **50%–67% reduction in busy stalls** (1 busy retry in `auto` vs. 2 in `gemini` and 3 in `groq`), by integrating Gemini Decisions API classification (`gemini-decision-1`) with a 128-entry LRU cache, rolling 60-second `SlidingWindowRateLimiter`s, and automatic Groq ↔ Gemini failover.
+- Accomplished **safe multi-user sandboxed code execution and bounded-context streaming** as measured by **100% completion across all 24 tool-use and multi-step file benchmarks** (`tools_1–5`, `hard_1–3`, averaging **27,353–28,133 tokens** per 12-task suite), by building a FastAPI SSE platform with Argon2/HS256 JWT auth, `ContextVar`-isolated BYO API keys, lazy-loaded `SKILL.md` prompts, rolling `RemoveMessage` summarization, and `--network none` `--read-only` per-user Docker containers (`256m` RAM, `0.5` CPU, `64` PIDs).

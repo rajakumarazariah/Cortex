@@ -221,7 +221,7 @@ async def _eval_pair(
             )
             await asyncio.sleep(wait_s)
 
-    passed = stop_reason != "busy" and stop_reason != "error" and bool(pattern.search(final_text))
+    passed = stop_reason == "done" and bool(pattern.search(final_text))
     router_accurate: bool | None = (route_label == task_type) if provider == "auto" else None
 
     return {
