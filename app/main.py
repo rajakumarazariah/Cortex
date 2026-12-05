@@ -363,12 +363,27 @@ async def chat(
 
         # Scopes BYO API keys strictly to this streaming task via ContextVar
         keys_token = models.request_keys.set(byo_keys)
+        streamed_text_in_step = False
         try:
-            async for chunk in graph.astream(
+            async for mode, chunk in graph.astream(
                 graph_input,
                 config=run_config,
-                stream_mode="updates",
+                stream_mode=["updates", "custom"],
             ):
+                if mode == "custom":
+                    if (
+                        isinstance(chunk, dict)
+                        and chunk.get("type") == "text"
+                        and isinstance(chunk.get("content"), str)
+                        and chunk["content"]
+                    ):
+                        streamed_text_in_step = True
+                        yield _sse({"type": "text", "content": chunk["content"]})
+                    continue
+
+                if mode != "updates" or not isinstance(chunk, dict):
+                    continue
+
                 for node_name, update in chunk.items():
                     if not isinstance(update, dict):
                         continue
@@ -407,6 +422,7 @@ async def chat(
                         last_ai = msgs[-1] if msgs and isinstance(msgs[-1], AIMessage) else None
 
                         if update.get("stop_reason") == "busy":
+                            streamed_text_in_step = False
                             stop_reason = "busy"
                             busy_msg = (
                                 _message_text(last_ai)
@@ -425,9 +441,9 @@ async def chat(
                         if last_ai is not None:
                             text = _message_text(last_ai).strip()
                             if text:
-                                text_event = {"type": "text", "content": text}
+                                if not streamed_text_in_step:
+                                    yield _sse({"type": "text", "content": text})
                                 trace_events.append({"type": "text", "chars": len(text)})
-                                yield _sse(text_event)
 
                             for call in last_ai.tool_calls or []:
                                 tc_event = {
@@ -438,6 +454,8 @@ async def chat(
                                 }
                                 trace_events.append(tc_event)
                                 yield _sse(tc_event)
+
+                        streamed_text_in_step = False
 
                     elif node_name in ("tools", "repair"):
                         for msg in update.get("messages") or []:

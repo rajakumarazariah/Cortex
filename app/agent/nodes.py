@@ -1,5 +1,6 @@
 # app/agent/nodes.py
 from collections import Counter
+from collections.abc import Callable
 import json
 import logging
 import time
@@ -17,6 +18,7 @@ from langchain_core.messages import (
 )
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.runnables import RunnableConfig
+from langgraph.config import get_stream_writer
 from langgraph.store.base import BaseStore
 
 from app import router, skills, usage
@@ -69,6 +71,14 @@ def _get_user_id(config: RunnableConfig) -> str | None:
         return None
     cleaned = str(raw).strip()
     return cleaned or None
+
+
+def _get_stream_writer_safe() -> Callable[[Any], None] | None:
+    try:
+        writer = get_stream_writer()
+        return writer if callable(writer) else None
+    except Exception:
+        return None
 
 
 def _current_turn_messages(messages: list[AnyMessage]) -> list[AnyMessage]:
@@ -253,14 +263,21 @@ async def agent_node(
         trimmed = _current_turn_messages(raw_messages)
 
     provider = state.get("provider") or settings.default_provider
+    writer = _get_stream_writer_safe()
+    on_text_delta = (
+        (lambda delta: writer({"type": "text", "content": delta}))
+        if writer is not None
+        else None
+    )
     try:
         ai_message, provider_used, failover_used, used_server_key = await models.call_model(
-    provider=provider,
-    messages=[system_msg, *trimmed],
-    tools=get_tools(),
-    allow_failover=(state.get("model_choice", "auto") == "auto"),
-    deadline=state.get("deadline"),
-)
+            provider=provider,
+            messages=[system_msg, *trimmed],
+            tools=get_tools(),
+            allow_failover=(state.get("model_choice", "auto") == "auto"),
+            deadline=state.get("deadline"),
+            on_text_delta=on_text_delta,
+        )
     except models.ModelBusy as exc:
         logger.warning("ModelBusy in agent_node (provider=%s): %s", provider, exc.message)
         return {

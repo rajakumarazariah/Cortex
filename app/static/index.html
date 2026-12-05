@@ -1318,6 +1318,13 @@ details.tool-block summary {
 
         const toolBlocksById = new Map();
         const pendingToolBlocks = [];
+        let currentTextEl = null;
+        let currentTextRaw = "";
+
+        function finalizeText() {
+          currentTextEl = null;
+          currentTextRaw = "";
+        }
 
         return {
           card,
@@ -1339,7 +1346,19 @@ details.tool-block summary {
               badge.textContent = `Manual -> ${ev.provider}`;
             }
           },
+          appendTextDelta(delta) {
+            if (!delta) return;
+            if (!currentTextEl) {
+              currentTextEl = document.createElement("div");
+              currentTextEl.className = "assistant-text";
+              card.appendChild(currentTextEl);
+            }
+            currentTextRaw += delta;
+            currentTextEl.innerHTML = renderMarkdown(currentTextRaw);
+            scrollToBottom();
+          },
           appendText(content) {
+            finalizeText();
             const div = document.createElement("div");
             div.className = "assistant-text";
             div.innerHTML = renderMarkdown(content);
@@ -1347,6 +1366,7 @@ details.tool-block summary {
             scrollToBottom();
           },
           addToolCall(call) {
+            finalizeText();
             const block = createToolBlockEl(call.name, call.args, null);
             if (call.id) toolBlocksById.set(String(call.id), block);
             pendingToolBlocks.push(block);
@@ -1354,6 +1374,7 @@ details.tool-block summary {
             scrollToBottom();
           },
           setToolResult(ev) {
+            finalizeText();
             const target =
               (ev.tool_call_id && toolBlocksById.get(String(ev.tool_call_id))) ||
               pendingToolBlocks.shift();
@@ -1371,6 +1392,7 @@ details.tool-block summary {
             scrollToBottom();
           },
           setFooter(ev) {
+            finalizeText();
             const fo = ev.failover_used ? "yes" : "no";
             const footer = document.createElement("div");
             footer.className = "turn-footer";
@@ -1546,7 +1568,7 @@ details.tool-block summary {
               case "text":
                 if (ev.content) {
                   receivedVisibleContent = true;
-                  turn.appendText(ev.content);
+                  turn.appendTextDelta(ev.content);
                 }
                 break;
               case "tool_call":

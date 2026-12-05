@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextvars import ContextVar
+import json
 import logging
 import math
 import random
@@ -13,7 +14,7 @@ from typing import Any
 
 import httpx
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
 from pydantic import SecretStr
@@ -325,6 +326,82 @@ async def _acquire_for_provider(
             return True
 
 
+def _chunk_text(message: BaseMessage) -> str:
+    """Extract user-facing text from a streamed message chunk, skipping non-text blocks."""
+    content = message.content
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif (
+                isinstance(item, dict)
+                and item.get("type") in (None, "text")
+                and isinstance(item.get("text"), str)
+            ):
+                parts.append(item["text"])
+        return "".join(parts)
+    return ""
+
+
+def _chunk_to_ai_message(acc: AIMessageChunk) -> AIMessage:
+    """Convert an accumulated AIMessageChunk to an AIMessage with strict tool JSON validation."""
+    tool_calls: list[dict[str, Any]] = []
+    invalid_tool_calls: list[dict[str, Any]] = []
+
+    if acc.tool_call_chunks:
+        for tc_chunk in acc.tool_call_chunks:
+            raw_args = tc_chunk.get("args")
+            tc_name = tc_chunk.get("name") or ""
+            tc_id = tc_chunk.get("id")
+            try:
+                parsed = json.loads(raw_args) if raw_args else {}
+                if isinstance(parsed, dict):
+                    tool_calls.append(
+                        {
+                            "name": tc_name,
+                            "args": parsed,
+                            "id": tc_id,
+                            "type": "tool_call",
+                        }
+                    )
+                else:
+                    invalid_tool_calls.append(
+                        {
+                            "name": tc_name,
+                            "args": raw_args,
+                            "id": tc_id,
+                            "error": "Tool arguments must be a JSON object",
+                            "type": "invalid_tool_call",
+                        }
+                    )
+            except Exception as exc:
+                invalid_tool_calls.append(
+                    {
+                        "name": tc_name,
+                        "args": raw_args,
+                        "id": tc_id,
+                        "error": str(exc),
+                        "type": "invalid_tool_call",
+                    }
+                )
+    else:
+        tool_calls = [dict(tc) for tc in (acc.tool_calls or [])]
+        invalid_tool_calls = [dict(tc) for tc in (acc.invalid_tool_calls or [])]
+
+    return AIMessage(
+        content=acc.content,
+        additional_kwargs=dict(acc.additional_kwargs or {}),
+        response_metadata=dict(acc.response_metadata or {}),
+        usage_metadata=acc.usage_metadata,
+        tool_calls=tool_calls,
+        invalid_tool_calls=invalid_tool_calls,
+        id=acc.id,
+    )
+
+
 async def _invoke_with_retry(
     provider: str,
     api_key: str,
@@ -334,6 +411,8 @@ async def _invoke_with_retry(
     *,
     has_failover: bool,
     deadline: float | None,
+    on_text_delta: Callable[[str], None] | None = None,
+    emitted_text: list[bool] | None = None,
 ) -> AIMessage:
     """Invoke a chat model with rate-limited retries and run-deadline enforcement."""
     model = _build_chat_model(
@@ -377,14 +456,51 @@ async def _invoke_with_retry(
             raise TimeoutError("Run deadline exceeded before model call")
 
         try:
-            # Clips upstream wait to both LLM_TIMEOUT_S and any remaining RUN_TIMEOUT_S budget
-            result = await asyncio.wait_for(runnable.ainvoke(msg_list), timeout=call_timeout)
-            if not isinstance(result, AIMessage):
-                raise LLMError(
-                    f"Expected AIMessage from {provider}, got {type(result).__name__}"
-                )
-            return result
+            if on_text_delta is None:
+                # Clips upstream wait to both LLM_TIMEOUT_S and any remaining RUN_TIMEOUT_S budget
+                result = await asyncio.wait_for(runnable.ainvoke(msg_list), timeout=call_timeout)
+                if not isinstance(result, AIMessage):
+                    raise LLMError(
+                        f"Expected AIMessage from {provider}, got {type(result).__name__}"
+                    )
+                return result
+
+            acc: AIMessageChunk | None = None
+            fallback_msg: AIMessage | None = None
+            streamed_non_ws = False
+            leading_ws = ""
+            async with asyncio.timeout(call_timeout):
+                async for chunk in runnable.astream(msg_list):
+                    if isinstance(chunk, AIMessageChunk):
+                        acc = chunk if acc is None else acc + chunk
+                    elif isinstance(chunk, AIMessage):
+                        fallback_msg = chunk
+                    else:
+                        continue
+
+                    delta = _chunk_text(chunk)
+                    if delta:
+                        if not streamed_non_ws:
+                            if not delta.strip():
+                                leading_ws += delta
+                            else:
+                                streamed_non_ws = True
+                                if emitted_text is not None:
+                                    emitted_text[0] = True
+                                on_text_delta((leading_ws + delta).lstrip())
+                                leading_ws = ""
+                        else:
+                            on_text_delta(delta)
+
+            if acc is not None:
+                return _chunk_to_ai_message(acc)
+            if fallback_msg is not None:
+                return fallback_msg
+            raise LLMError(f"Empty response stream from {provider}")
         except Exception as exc:
+            # Never retry after partial text has already been streamed to the client
+            if emitted_text and emitted_text[0]:
+                raise
             # Fails over immediately on 429 when a backup provider exists instead of hammering primary
             if _is_rate_limit_error(exc) and has_failover:
                 raise
@@ -408,6 +524,7 @@ async def call_model(
     *,
     allow_failover: bool = True,
     deadline: float | None = None,
+    on_text_delta: Callable[[str], None] | None = None,
 ) -> tuple[AIMessage, str, bool, bool]:
     """Call the preferred provider with sliding-window rate limiting, retries, and single failover.
 
@@ -460,6 +577,7 @@ async def call_model(
 
     chosen_provider, chosen_key, chosen_server = chosen
     can_failover_after_error = not failover_used and secondary is not None
+    emitted_text = [False]
 
     try:
         response = await _invoke_with_retry(
@@ -470,6 +588,8 @@ async def call_model(
             tools,
             has_failover=can_failover_after_error,
             deadline=deadline,
+            on_text_delta=on_text_delta,
+            emitted_text=emitted_text,
         )
         return response, chosen_provider, failover_used, chosen_server
     except ModelBusy:
@@ -480,7 +600,7 @@ async def call_model(
         first_exc = exc
 
     logger.warning("Provider %s failed (%s)", chosen_provider, type(first_exc).__name__)
-    if not can_failover_after_error or secondary is None:
+    if emitted_text[0] or not can_failover_after_error or secondary is None:
         if _is_rate_limit_error(first_exc):
             _raise_model_busy([chosen_provider], first_exc)
         raise LLMError(f"Model call failed on {chosen_provider}: {first_exc}") from first_exc
@@ -505,6 +625,8 @@ async def call_model(
             tools,
             has_failover=False,
             deadline=deadline,
+            on_text_delta=on_text_delta,
+            emitted_text=emitted_text,
         )
         return response, fb_provider, True, fb_server
     except ModelBusy:
